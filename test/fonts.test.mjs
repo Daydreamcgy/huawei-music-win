@@ -20,3 +20,10 @@ test('windows font names drop legacy type suffixes and ignore blank lines', () =
   assert.deepEqual(parseWindowsFontList(output), ['Arial', 'Microsoft YaHei', 'Segoe UI', 'Source Han Sans SC']);
   assert.deepEqual(parseWindowsFontList(''), []);
 });
+
+test('windows font names retain Chinese characters and drop corrupt entries', () => {
+  const names = parseWindowsFontList('等线\r\n微软雅黑 (TrueType)\r\n等\ufffd');
+  assert.ok(names.includes('等线'));
+  assert.ok(names.includes('微软雅黑'));
+  assert.equal(names.length, 2);
+});

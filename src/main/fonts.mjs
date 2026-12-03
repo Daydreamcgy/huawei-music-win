@@ -23,7 +23,7 @@ export function parseWindowsFontList(output) {
   const names = new Set();
   for (const line of String(output ?? '').split(/\r?\n/)) {
     const name = line.replace(/\s*\((TrueType|OpenType|PostScript|Type 1)\)\s*$/i, '').trim();
-    if (name) names.add(name);
+    if (name && !name.includes('\uFFFD')) names.add(name);
   }
   return sorted(names);
 }
