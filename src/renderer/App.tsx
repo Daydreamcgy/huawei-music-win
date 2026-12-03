@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Compass, Copy, Heart, Home, ListMusic, Minus, Search, Square, X } from 'lucide-react';
-import type { AppSettings, AuthStatus, LyricsCacheInfo, Playlist, Track } from '../shared/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Captions, Compass, Copy, Heart, Home, ListMusic, LockOpen, Minus, Search, Square, X } from 'lucide-react';
+import type { AppSettings, AppSettingsPatch, AuthStatus, DesktopLyricsStyle, DesktopLyricsWindowState, LyricsCacheInfo, Playlist, Track } from '../shared/types';
 import { api } from './lib/api';
 import { usePlayer } from './lib/player';
+import { playedLyricLength } from './lib/lyrics';
 import { FavoritesScreen, HomeScreen, LoginScreen } from './screens';
 import { HallScreen, PlaylistScreen, PlaylistsScreen, SearchScreen, SettingsScreen, SidebarFooter } from './pages';
 import { PlayerShell } from './PlayerShell';
@@ -14,7 +15,7 @@ type Route =
   | { name: 'hall' }
   | { name: 'favorites' }
   | { name: 'playlists' }
-  | { name: 'settings' }
+  | { name: 'settings'; desktopLyrics?: true }
   | { name: 'playlist'; playlist: Playlist }
   | { name: 'search'; query: string };
 
@@ -61,6 +62,9 @@ export function App() {
   const [libraryError, setLibraryError] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [desktopLyrics, setDesktopLyrics] = useState<DesktopLyricsWindowState>({ visible: false, locked: false });
+  const [lyricsDraft, setLyricsDraft] = useState<Partial<DesktopLyricsStyle> | null>(null);
+  const latestLyricsEdit = useRef(0);
   const [lyricsCache, setLyricsCache] = useState<LyricsCacheInfo | null>(null);
   const [quality, setQuality] = useState<AppSettings['quality']>('lossless');
   const [volume, setVolume] = useState(0.8);
@@ -105,6 +109,34 @@ export function App() {
     if (command === 'next') current.next();
     if (command === 'play-pause') current.toggle();
   }), []);
+
+  const desktopLyricsBridge = window.desktop.desktopLyrics;
+  const savedLyricsStyle = settings?.desktopLyrics;
+  const lyricsStyle = useMemo(() => savedLyricsStyle && { ...savedLyricsStyle, ...lyricsDraft }, [savedLyricsStyle, lyricsDraft]);
+  const hasTrack = Boolean(player.current);
+  const lyric = player.lyrics?.lines[player.lyricIndex];
+  const lyricText = lyric?.text || player.current?.title || '';
+  const translation = lyric?.translation;
+  const nextText = player.lyrics?.synced ? player.lyrics.lines[player.lyricIndex + 1]?.text : undefined;
+  const playedLength = desktopLyrics.visible ? playedLyricLength(lyric, player.position) : undefined;
+  const playing = player.playing;
+
+  useEffect(() => {
+    const unsubscribeState = desktopLyricsBridge.onState(setDesktopLyrics);
+    const unsubscribeSettings = desktopLyricsBridge.onOpenSettings(() => {
+      setSearchQuery('');
+      setPlayerOpen(false);
+      setQueueOpen(false);
+      setRoute({ name: 'settings', desktopLyrics: true });
+    });
+    return () => { unsubscribeState(); unsubscribeSettings(); };
+  }, [desktopLyricsBridge]);
+
+  useEffect(() => {
+    if (desktopLyrics.visible && lyricsStyle) {
+      desktopLyricsBridge.publish({ text: lyricText, playedLength, translation, nextText, playing, hasTrack, style: lyricsStyle });
+    }
+  }, [desktopLyricsBridge, desktopLyrics.visible, lyricText, playedLength, translation, nextText, playing, hasTrack, lyricsStyle]);
 
   const play = useCallback(
     (tracks: Track[], index: number) => {
@@ -231,7 +263,11 @@ export function App() {
 
   // 换页回到顶部：从歌单滚到一半切到收藏，不该停在半截。
   useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
+    if (route.name === 'settings' && route.desktopLyrics) {
+      document.getElementById('desktop-lyrics-settings')?.scrollIntoView({ block: 'start' });
+    } else {
+      mainRef.current?.scrollTo({ top: 0 });
+    }
   }, [route]);
 
   // 队列持久化：切歌/换队列后延迟落盘，避免频繁写。
@@ -348,7 +384,7 @@ export function App() {
   );
 
   const handleUpdateSettings = useCallback(
-    async (patch: Partial<AppSettings>) => {
+    async (patch: AppSettingsPatch) => {
       try {
         const next = await api.updateSettings(patch);
         setSettings(next);
@@ -359,6 +395,19 @@ export function App() {
     },
     [showToast],
   );
+
+  const updateLyricsStyle = useCallback(async (patch: Partial<DesktopLyricsStyle>) => {
+    const edit = ++latestLyricsEdit.current;
+    setLyricsDraft(previous => ({ ...previous, ...patch }));
+    try {
+      const next = await api.updateSettings({ desktopLyrics: patch });
+      setSettings(previous => previous && { ...previous, desktopLyrics: next.desktopLyrics });
+    } catch {
+      showToast('桌面歌词设置没有保存成功。');
+    } finally {
+      if (edit === latestLyricsEdit.current) setLyricsDraft(null);
+    }
+  }, [showToast]);
 
   const handleCloseBehavior = useCallback(
     async (value: AppSettings['closeBehavior']) => {
@@ -495,7 +544,7 @@ export function App() {
         </header>
 
         <main className="main" ref={mainRef}>
-          {!authenticated ? (
+          {!authenticated && route.name !== 'settings' ? (
             <LoginScreen pending={loginPending} message={loginMessage} onLogin={() => void handleLogin()} />
           ) : route.name === 'home' ? (
             <HomeScreen
@@ -559,6 +608,10 @@ export function App() {
             <SettingsScreen
               auth={auth}
               settings={settings}
+              desktopLyricsVisible={desktopLyrics.visible}
+              lyricsStyle={lyricsStyle}
+              onLyricsStyle={patch => void updateLyricsStyle(patch)}
+              onToggleDesktopLyrics={() => desktopLyricsBridge.command('toggle')}
               cache={lyricsCache}
               displayName={displayName}
               onUpdate={patch => void handleUpdateSettings(patch)}
@@ -575,6 +628,17 @@ export function App() {
 
       <PlayerShell
         player={player}
+        desktopLyricsButton={
+          <button
+            type="button" className={`icon-button desktop-lyrics-toggle${desktopLyrics.visible ? ' is-on' : ''}`}
+            aria-label={desktopLyrics.locked ? '解锁桌面歌词' : '桌面歌词'}
+            title={desktopLyrics.locked ? '解锁桌面歌词' : '桌面歌词'}
+            aria-pressed={desktopLyrics.visible}
+            onClick={() => desktopLyricsBridge.command(desktopLyrics.locked ? 'unlock' : 'toggle')}
+          >
+            {desktopLyrics.locked ? <LockOpen size={17} /> : <Captions size={17} />}
+          </button>
+        }
         open={playerOpen}
         onOpen={() => setPlayerOpen(true)}
         onClose={() => setPlayerOpen(false)}

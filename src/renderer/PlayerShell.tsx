@@ -32,6 +32,7 @@ type Morph = { cover: string; radius: string; meta: string };
  */
 export function PlayerShell({
   player,
+  desktopLyricsButton,
   open,
   onOpen,
   onClose,
@@ -39,6 +40,7 @@ export function PlayerShell({
   onToggleQueue,
 }: {
   player: Player;
+  desktopLyricsButton: React.ReactNode;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -194,6 +196,7 @@ export function PlayerShell({
     <>
       <PlayerBar
         player={player}
+        desktopLyricsButton={desktopLyricsButton}
         expanded={mounted}
         onToggleStage={() => (open ? onClose() : onOpen())}
         onToggleQueue={onToggleQueue}

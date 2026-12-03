@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronLeft, Info, ListMusic, LogIn, LogOut, Play, RefreshCw, Settings, ShieldCheck, Trash2 } from 'lucide-react';
-import type { AppSettings, AuthStatus, LyricsCacheInfo, Playlist, Track } from '../shared/types';
+import type { AppSettings, AppSettingsPatch, AuthStatus, DesktopLyricsStyle, LyricsCacheInfo, Playlist, Track } from '../shared/types';
 import { api } from './lib/api';
+import { LyricsCaption } from './LyricsCaption';
+import { LyricsColorSwatch, PlayedLyricsColors } from './PlayedLyricsColors';
 import { artistsOf, Cover, EmptyState, SectionHeader, SkeletonRows, TrackRow } from './ui';
 
 type PlayHandler = (tracks: Track[], index: number) => void;
@@ -476,9 +478,203 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const lyricsPalettes = [
+  { label: '珊瑚红', color: '#ff676f', gradientEnd: '#ff676f', outlineColor: '#181419', pendingColor: '#f3f1f5' },
+  { label: '湖蓝', color: '#b6efff', gradientEnd: '#56c9f2', outlineColor: '#163b51', pendingColor: '#e6f6ff' },
+  { label: '暖金', color: '#fff0b2', gradientEnd: '#ffb44c', outlineColor: '#553514', pendingColor: '#fff4df' },
+];
+
+type LyricsRangeField = 'fontSize' | 'outlineWidth';
+
+function LyricsRange({ label, value, min, max, step, onPreview, onCommit, disabled = false }: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onPreview: (value: number) => void;
+  onCommit: (value: number) => void;
+  disabled?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const element = input.current;
+    if (!element) return;
+    // React reports every range input. The native change event commits the final drag value.
+    const commit = () => onCommit(element.valueAsNumber);
+    element.addEventListener('change', commit);
+    return () => element.removeEventListener('change', commit);
+  }, [onCommit]);
+
+  return (
+    <label className="desktop-lyrics-field desktop-lyrics-range-field">
+      <span className="desktop-lyrics-range-label"><span>{label}</span><output>{value} px</output></span>
+      <input ref={input} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
+        aria-label={label} aria-valuetext={`${value} 像素`}
+        style={{ '--lyrics-range-progress': `${(value - min) * 100 / (max - min)}%` } as CSSProperties}
+        onChange={event => onPreview(event.currentTarget.valueAsNumber)} />
+    </label>
+  );
+}
+
+function LyricsSelect<T extends string | number>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className="desktop-lyrics-field">
+      <span>{label}</span>
+      <select className="desktop-lyrics-select" aria-label={label} value={value} onChange={event => {
+        const selected = options[event.currentTarget.selectedIndex];
+        if (selected) onChange(selected.value);
+      }}>
+        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function DesktopLyricsSettings({ style, visible, onUpdate, onToggle }: {
+  style: DesktopLyricsStyle;
+  visible: boolean;
+  onUpdate: (patch: Partial<DesktopLyricsStyle>) => void;
+  onToggle: () => void;
+}) {
+  const [fonts, setFonts] = useState<string[]>([]);
+  const [editingPlayedColors, setEditingPlayedColors] = useState(false);
+  const [rangeDraft, setRangeDraft] = useState<Partial<Pick<DesktopLyricsStyle, LyricsRangeField>>>({});
+  useEffect(() => {
+    let active = true;
+    void api.systemFonts().then(families => { if (active) setFonts(families); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const fontFamilies = Array.from(new Set([style.fontFamily, ...fonts])).filter(Boolean);
+  const previewStyle = { ...style, ...rangeDraft };
+  const palette = lyricsPalettes.findIndex(item => item.color === style.color && item.gradientEnd === style.gradientEnd
+    && item.outlineColor === style.outlineColor && item.pendingColor === style.pendingColor);
+
+  const toggles = [
+    { label: '显示桌面歌词', checked: visible, change: onToggle },
+    { label: '歌词置顶', checked: style.alwaysOnTop, change: () => onUpdate({ alwaysOnTop: !style.alwaysOnTop }) },
+    { label: '显示歌词翻译', checked: style.showTranslation, change: () => onUpdate({ showTranslation: !style.showTranslation }) },
+  ];
+
+  function previewRange(field: LyricsRangeField, value: number) {
+    setRangeDraft(previous => ({ ...previous, [field]: value }));
+  }
+
+  function commitRange(field: LyricsRangeField, value: number) {
+    setRangeDraft(previous => {
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
+    onUpdate({ [field]: value });
+  }
+
+  return (
+    <section className="settings-group" id="desktop-lyrics-settings">
+      <div className="desktop-lyrics-heading">
+        <h2 className="settings-group-title">桌面歌词</h2>
+        <Segmented<DesktopLyricsStyle['direction']> label="歌词排版模式" value={style.direction}
+          onChange={direction => onUpdate({ direction })}
+          options={[{ value: 'horizontal', label: '横排' }, { value: 'vertical', label: '竖排' }]} />
+      </div>
+      <div className="desktop-lyrics-toggles">
+        {toggles.map(({ label, checked, change }) => (
+          <label key={label}><input type="checkbox" checked={checked} onChange={change} />{label}</label>
+        ))}
+      </div>
+
+      <div className="desktop-lyrics-workspace">
+        <div className="desktop-lyrics-controls">
+          <div className="desktop-lyrics-card">
+            <h3 className="desktop-lyrics-subtitle">字体与描边</h3>
+            <div className="desktop-lyrics-fields desktop-lyrics-font-fields">
+              <LyricsSelect label="歌词字体" value={style.fontFamily} onChange={fontFamily => onUpdate({ fontFamily })}
+                options={[{ value: '', label: '系统默认' }, ...fontFamilies.map(family => ({ value: family, label: family }))]} />
+              <LyricsSelect<DesktopLyricsStyle['fontWeight']> label="字重" value={style.fontWeight}
+                onChange={fontWeight => onUpdate({ fontWeight })}
+                options={[{ value: 400, label: '标准' }, { value: 700, label: '加粗' }]} />
+            </div>
+            <LyricsRange label="字号" value={previewStyle.fontSize} min={16} max={48} step={1}
+              onPreview={value => previewRange('fontSize', value)} onCommit={value => commitRange('fontSize', value)} />
+            <div className="desktop-lyrics-fields desktop-lyrics-outline-fields">
+              <LyricsSelect label="描边" value={style.outline ? 'on' : 'off'} onChange={value => onUpdate({ outline: value === 'on' })}
+                options={[{ value: 'on', label: '有描边' }, { value: 'off', label: '无描边' }]} />
+              <LyricsRange label="描边粗细" value={previewStyle.outlineWidth} min={0.5} max={3} step={0.25} disabled={!style.outline}
+                onPreview={value => previewRange('outlineWidth', value)} onCommit={value => commitRange('outlineWidth', value)} />
+            </div>
+          </div>
+
+          <div className="desktop-lyrics-card">
+            <h3 className="desktop-lyrics-subtitle">排版</h3>
+            <div className="desktop-lyrics-fields">
+              <LyricsSelect<DesktopLyricsStyle['lineCount']> label="显示行数" value={style.lineCount}
+                onChange={lineCount => onUpdate({ lineCount })} options={[{ value: 1, label: '单行' }, { value: 2, label: '双行' }]} />
+              <LyricsSelect<DesktopLyricsStyle['alignment']> label="对齐" value={style.alignment} onChange={alignment => onUpdate({ alignment })}
+                options={[
+                  { value: 'start', label: style.direction === 'vertical' ? '靠上' : '靠左' },
+                  { value: 'center', label: '居中' },
+                  { value: 'end', label: style.direction === 'vertical' ? '靠下' : '靠右' },
+                ]} />
+            </div>
+          </div>
+
+          <div className="desktop-lyrics-card">
+            <h3 className="desktop-lyrics-subtitle">配色</h3>
+            <div className="desktop-lyrics-palette">
+              <label className="desktop-lyrics-field">
+                <span>配色方案</span>
+                <select className="desktop-lyrics-select" value={palette} onChange={event => {
+                  const selected = lyricsPalettes[Number(event.currentTarget.value)];
+                  if (selected) {
+                    const { color, gradientEnd, outlineColor, pendingColor } = selected;
+                    onUpdate({ color, gradientEnd, outlineColor, pendingColor });
+                  }
+                }}>
+                  <option value={-1} disabled>自定义</option>
+                  {lyricsPalettes.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
+                </select>
+              </label>
+              <div className="desktop-lyrics-color-actions">
+                <button type="button" className="desktop-lyrics-color-button" aria-haspopup="dialog" onClick={() => setEditingPlayedColors(true)}>
+                  <LyricsColorSwatch {...style} />已播放
+                </button>
+                <label className="desktop-lyrics-color-button">
+                  <LyricsColorSwatch color={style.pendingColor} />未播放
+                  <input type="color" value={style.pendingColor}
+                    onChange={event => onUpdate({ pendingColor: event.currentTarget.value })} />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="desktop-lyrics-card desktop-lyrics-preview-card" aria-label="歌词预览">
+          <h3 className="desktop-lyrics-subtitle">预览</h3>
+          <div className={`desktop-lyrics-preview is-${style.direction}`}>
+            <LyricsCaption text="听见此刻" playedLength={2} translation="Hear this moment" nextText="下一句歌词" style={previewStyle} playing />
+          </div>
+          <p className="desktop-lyrics-font-note">字体缺少的字符会使用系统字体显示。</p>
+        </div>
+      </div>
+      {editingPlayedColors && <PlayedLyricsColors colors={style} onClose={() => setEditingPlayedColors(false)}
+        onConfirm={colors => { onUpdate(colors); setEditingPlayedColors(false); }} />}
+    </section>
+  );
+}
+
 export function SettingsScreen({
   auth,
   settings,
+  desktopLyricsVisible,
+  lyricsStyle,
+  onLyricsStyle,
+  onToggleDesktopLyrics,
   cache,
   displayName,
   onUpdate,
@@ -490,9 +686,13 @@ export function SettingsScreen({
 }: {
   auth: AuthStatus | null;
   settings: AppSettings | null;
+  desktopLyricsVisible: boolean;
+  lyricsStyle?: DesktopLyricsStyle;
+  onLyricsStyle: (patch: Partial<DesktopLyricsStyle>) => void;
+  onToggleDesktopLyrics: () => void;
   cache: LyricsCacheInfo | null;
   displayName?: string;
-  onUpdate: (patch: Partial<AppSettings>) => void;
+  onUpdate: (patch: AppSettingsPatch) => void;
   onCloseBehavior: (value: AppSettings['closeBehavior']) => void;
   onLogout: () => void;
   onLogin: () => void;
@@ -590,6 +790,9 @@ export function SettingsScreen({
           }
         />
       </section>
+
+      {lyricsStyle && <DesktopLyricsSettings style={lyricsStyle} visible={desktopLyricsVisible}
+        onUpdate={onLyricsStyle} onToggle={onToggleDesktopLyrics} />}
 
       <section className="settings-group">
         <h2 className="settings-group-title">歌词缓存</h2>

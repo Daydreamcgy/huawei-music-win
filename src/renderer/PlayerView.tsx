@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Heart,
@@ -118,6 +118,7 @@ function ModeButton({ player }: { player: Player }) {
  */
 export function PlayerBar({
   player,
+  desktopLyricsButton,
   expanded,
   onToggleStage,
   onToggleQueue,
@@ -128,6 +129,7 @@ export function PlayerBar({
   metaRef,
 }: {
   player: Player;
+  desktopLyricsButton: React.ReactNode;
   expanded: boolean;
   onToggleStage: () => void;
   onToggleQueue: () => void;
@@ -164,7 +166,10 @@ export function PlayerBar({
           <span className="bar-idle-art">♪</span>
           <span className="bar-idle-text">未在播放</span>
         </div>
-        <span className="bar-hint">双击任意一首开始</span>
+        <div className="bar-right">
+          <span className="bar-hint">双击任意一首开始</span>
+          {desktopLyricsButton}
+        </div>
       </footer>
     );
   }
@@ -263,6 +268,8 @@ export function PlayerBar({
           <Scrubber value={player.volume} max={1} onCommit={player.setVolume} className="volume" />
         </div>
 
+        {desktopLyricsButton}
+
         <button
           type="button"
           className="icon-button"
@@ -296,18 +303,7 @@ export function PlayerStage({
   const lines = player.lyrics?.lines ?? [];
   const synced = Boolean(player.lyrics?.synced);
 
-  const activeIndex = useMemo(() => {
-    if (!synced || lines.length === 0) return -1;
-    const ms = player.position * 1000;
-    let index = -1;
-    for (let i = 0; i < lines.length; i += 1) {
-      const time = lines[i].timeMs;
-      if (time === null) continue;
-      if (time <= ms) index = i;
-      else break;
-    }
-    return index;
-  }, [lines, player.position, synced]);
+  const activeIndex = player.lyricIndex;
 
   useEffect(() => {
     if (activeIndex < 0) return;

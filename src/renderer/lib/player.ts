@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { activeLyricIndex } from '../../lyrics.mjs';
 import type { LyricsDoc, Track } from '../../shared/types';
 import { api } from './api';
 
@@ -46,7 +47,7 @@ export function usePlayer({ quality, volume, onError, onVolumeCommit, onPreferen
   const [buffering, setBuffering] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [lyrics, setLyrics] = useState<LyricsDoc | null>(null);
+  const [loadedLyrics, setLyrics] = useState<{ trackId: string; doc: LyricsDoc } | null>(null);
   const [favorite, setFavorite] = useState(false);
   const [mode, setModeState] = useState<PlayMode>('sequential');
   const [actualQuality, setActualQuality] = useState<'standard' | 'lossless' | 'unknown'>('unknown');
@@ -351,7 +352,7 @@ export function usePlayer({ quality, volume, onError, onVolumeCommit, onPreferen
     void api
       .lyrics(track)
       .then(doc => {
-        if (token === loadToken.current) setLyrics(doc);
+        if (token === loadToken.current) setLyrics({ trackId: track.id, doc });
       })
       .catch(() => undefined);
 
@@ -417,6 +418,8 @@ export function usePlayer({ quality, volume, onError, onVolumeCommit, onPreferen
     setModeState(next);
   }, []);
 
+  const lyrics = loadedLyrics && loadedLyrics.trackId === current?.id ? loadedLyrics.doc : null;
+
   return {
     queue,
     index,
@@ -427,6 +430,7 @@ export function usePlayer({ quality, volume, onError, onVolumeCommit, onPreferen
     duration,
     volume,
     lyrics,
+    lyricIndex: lyrics?.synced ? activeLyricIndex(lyrics.lines, position * 1000) : -1,
     favorite,
     mode,
     actualQuality,

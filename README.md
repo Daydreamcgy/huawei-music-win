@@ -21,9 +21,9 @@
 |---|---|
 | ![歌单](docs/screenshots/playlist.png) | ![收藏](docs/screenshots/favorites.png) |
 
-| 设置 | 播放页 |
-|---|---|
-| ![设置](docs/screenshots/settings.png) | ![播放](docs/screenshots/player.png) |
+| 设置 | 播放页 | 桌面歌词 |
+|---|---|---|
+| ![设置](docs/screenshots/settings.png) | ![播放](docs/screenshots/player.png) | ![桌面歌词](docs/screenshots/desktop-lyrics.png) |
 
 播放队列（右侧抽屉）与歌曲右键菜单：
 
@@ -50,10 +50,11 @@
 | 我的收藏 | ✅ 可用 | 全量分页拉取、页内筛选、播放全部、取消收藏 |
 | 歌单 | ✅ 可用 | 「我的歌单」整页宫格 + 详情页（分页加载、播放全部、返回） |
 | 搜索 | ✅ 可用 | 标题栏搜索走在线曲库，防抖 350ms、分页加载更多 |
-| 设置 | ✅ 可用 | 账号与退出登录、音质、关闭行为、历史上报、第三方歌词、歌词缓存、关于 |
-| 托盘 | ✅ 可用 | 托盘菜单（显示/播放控制/退出）+ 关闭到托盘，设置里可切换 |
+| 设置 | ✅ 可用 | 账号与退出登录、音质、关闭行为、历史上报、第三方歌词、歌词缓存、桌面歌词样式与预览、关于 |
+| 托盘 | ✅ 可用 | 显示主窗口、播放/暂停、上下首、显示/隐藏或解锁桌面歌词、退出。设置里可切换关闭到托盘 |
 | 播放 | ✅ 可用 | 单曲解析、播放/暂停、上下首、拖进度、音量、一个按钮切四种播放模式 |
 | 播放页 | ✅ 可用 | 封面 + 歌词双栏、当前行高亮、点歌词跳转、音质徽标；收起时封面飞回播放条 |
+| 桌面歌词 | ✅ 可用 | 播放栏右侧开启。支持横竖排、逐字渐变、有译文时显示译文、长句滚动、拖动贴边和锁定穿透 |
 | 播放条（统一） | ✅ 可用 | 收起/展开是同一条 76px bar：左曲目、中模式+传输键、右时间/收藏/队列/音量；封面与歌名用共享元素动画在 44px 与 320px 之间来回飞 |
 | 播放队列 | ✅ 可用 | 右侧抽屉（开合都有动画）：正在播放 / 接下来 / 已播放，点行跳转、× 移除、清空待播 |
 | 右键菜单 | ✅ 可用 | 任意歌曲行：立即播放 / 下一首播放 / 添加到播放队列 |
@@ -100,12 +101,13 @@ npm run dist:win          # → release/win-x64/
 
 ## 技术栈与目录
 
-Electron 44 + React 19 + TypeScript + electron-vite。渲染层不引 UI 框架，样式全部手写（`styles.css`）。
+Electron 44 + React 19 + TypeScript + electron-vite。渲染层不引 UI 框架，主界面和桌面歌词都有各自的样式文件。
 
 ```
 src/
 ├── main/            # 主进程：窗口、IPC、登录、业务 HTTP、安全存储
 │   ├── index.ts         # 应用入口、窗口、代理策略
+│   ├── desktop-lyrics.ts # 桌面歌词窗口、贴边与鼠标交互
 │   ├── huawei.ts        # 登录页 WebContentsView + hms:// 回调拦截
 │   ├── auth-manager.ts  # 登录/取消/登出状态机
 │   ├── music-client.ts  # 业务接口封装
@@ -116,16 +118,18 @@ src/
 │   ├── pages.tsx        # 音乐厅 / 歌单 / 搜索 / 设置
 │   ├── PlayerView.tsx   # 底部播放条 + 播放页内容层
 │   ├── PlayerShell.tsx  # 播放条/播放页的共享元素过渡（Web Animations）
+│   ├── DesktopLyricsOverlay.tsx # 浮窗与控制按钮
+│   ├── LyricsCaption.tsx # 浮窗和设置预览共用的歌词渲染
 │   ├── QueuePanel.tsx   # 播放队列抽屉 + 歌曲右键菜单
 │   ├── ui.tsx           # 封面、行、按钮等基础组件
 │   ├── lib/api.ts       # IPC 薄封装（拆 Result、收藏分页、歌单、搜索）
 │   ├── lib/player.ts    # 播放内核 hook（Audio 元素 + 队列）
-│   └── styles.css       # 设计令牌与全部样式
+│   └── styles.css       # 主窗口样式与设计令牌
 ├── preload/         # contextBridge 白名单 API
 └── shared/          # 主/渲染共用类型与 IPC 通道名
 ```
 
-设计令牌（颜色、圆角、字号、间距）集中在 `styles.css` 顶部的 `:root`，改一处全局生效。
+主窗口的设计令牌集中在 `styles.css` 顶部的 `:root`。浮窗使用 `desktop-lyrics.css`，浮窗和设置预览共用 `lyrics-caption.css`。
 
 ---
 

@@ -8,6 +8,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shuffle: false,
   syncHistory: true,
   thirdPartyLyrics: true,
+  desktopLyrics: Object.freeze({
+    color: '#ff676f', gradientEnd: '#ff676f', outlineColor: '#181419', outlineWidth: 1, pendingColor: '#f3f1f5',
+    fontSize: 30, fontFamily: '', fontWeight: 700,
+    outline: true, lineCount: 1, direction: 'vertical', alignment: 'center', alwaysOnTop: true, showTranslation: true,
+  }),
   appearance: Object.freeze({
     accent: 'red',
     panelOpacity: 1,
@@ -29,6 +34,42 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 function clampNumber(value, min, max, fallback) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+/**
+ * @param {unknown} input
+ * @param {import('../shared/types').DesktopLyricsStyle} [fallback]
+ * @returns {import('../shared/types').DesktopLyricsStyle}
+ */
+export function sanitizeDesktopLyrics(input, fallback) {
+  const base = fallback ?? DEFAULT_SETTINGS.desktopLyrics;
+  if (!input || typeof input !== 'object') return base;
+  let fontFamily = base.fontFamily;
+  if (typeof input.fontFamily === 'string') {
+    fontFamily = input.fontFamily.includes('\ufffd') ? '' : input.fontFamily.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 120);
+  }
+  const color = typeof input.color === 'string' && HEX_COLOR.test(input.color) ? input.color.toLowerCase() : base.color;
+  // Old profiles used one played color. Keep it solid until a gradient is chosen.
+  const gradientEnd = typeof input.gradientEnd === 'string' && HEX_COLOR.test(input.gradientEnd)
+    ? input.gradientEnd.toLowerCase()
+    : (fallback?.gradientEnd ?? color);
+  const fontWeight = input.fontWeight === 500 ? 400 : input.fontWeight;
+  return {
+    color,
+    gradientEnd,
+    outlineColor: typeof input.outlineColor === 'string' && HEX_COLOR.test(input.outlineColor) ? input.outlineColor.toLowerCase() : base.outlineColor,
+    outlineWidth: clampNumber(input.outlineWidth, 0.5, 3, base.outlineWidth),
+    pendingColor: typeof input.pendingColor === 'string' && HEX_COLOR.test(input.pendingColor) ? input.pendingColor.toLowerCase() : base.pendingColor,
+    fontSize: clampNumber(input.fontSize, 16, 48, base.fontSize),
+    fontFamily,
+    fontWeight: fontWeight === 400 || fontWeight === 700 ? fontWeight : base.fontWeight,
+    outline: typeof input.outline === 'boolean' ? input.outline : base.outline,
+    lineCount: input.lineCount === 1 || input.lineCount === 2 ? input.lineCount : base.lineCount,
+    direction: input.direction === 'horizontal' || input.direction === 'vertical' ? input.direction : base.direction,
+    alignment: input.alignment === 'start' || input.alignment === 'center' || input.alignment === 'end' ? input.alignment : base.alignment,
+    alwaysOnTop: typeof input.alwaysOnTop === 'boolean' ? input.alwaysOnTop : base.alwaysOnTop,
+    showTranslation: typeof input.showTranslation === 'boolean' ? input.showTranslation : base.showTranslation,
+  };
 }
 
 /** @returns {import('../shared/types').AppearanceSettings} */
@@ -74,6 +115,10 @@ export function sanitizeSettings(input, fallback = DEFAULT_SETTINGS) {
   if (raw.appearance && typeof raw.appearance === 'object') {
     next.appearance = sanitizeAppearance(raw.appearance, base.appearance);
   }
+  // Loading legacy settings copies the old color to a missing gradient end. Edits keep the saved end.
+  next.desktopLyrics = fallback === DEFAULT_SETTINGS
+    ? sanitizeDesktopLyrics(raw.desktopLyrics)
+    : sanitizeDesktopLyrics(raw.desktopLyrics, base.desktopLyrics);
   return next;
 }
 
