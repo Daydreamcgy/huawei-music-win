@@ -244,6 +244,7 @@ scale 1.00 → 0.82，最多算 8 行），当前行白色加粗，形成前后�
 
 - **CDP 截图**：`node tools/shots.mjs`（窗口尺寸）/ `node tools/shots.mjs fullscreen`（最大化后跑同一脚本），Playwright 连 `--remote-debugging-port=9222`，走 DOM 事件点击（窗口被遮挡时也能跑），产物进 `docs/screenshots/`。
 - **类型/构建**：`npx tsc --noEmit`、`npm run build` 必须全绿。
+- **桌面歌词回归**采用 `npm run test:electron-lyrics`，用离线音频验证托盘播放命令、歌词更新和浮窗生命周期。
 - **人工清单**：登录 → 首页数据 → 收藏翻页 → 播放 3 首 → 拖进度 → 切循环 → 重启恢复队列。
 
 ## 8. 里程碑
