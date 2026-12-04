@@ -99,6 +99,13 @@ export function App() {
   const playerRef = useRef(player);
   playerRef.current = player;
 
+  useEffect(() => window.desktop.player.onCommand(command => {
+    const current = playerRef.current;
+    if (command === 'previous') current.previous();
+    if (command === 'next') current.next();
+    if (command === 'play-pause') current.toggle();
+  }), []);
+
   const play = useCallback(
     (tracks: Track[], index: number) => {
       player.playFrom(tracks, index);
