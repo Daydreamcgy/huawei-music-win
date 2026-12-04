@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { channels } from '../shared/channels';
-import type { DesktopApi } from '../shared/types';
+import type { DesktopApi, DesktopLyricsWindowState, PlayerCommand } from '../shared/types';
 
 const api: DesktopApi = {
   auth: {
@@ -64,9 +64,24 @@ const api: DesktopApi = {
   app: { quit: () => ipcRenderer.invoke(channels.appQuit) },
   player: {
     onCommand: listener => {
-      const wrapped = (_event: Electron.IpcRendererEvent, command: 'play-pause' | 'next' | 'previous') => listener(command);
+      const wrapped = (_event: Electron.IpcRendererEvent, command: PlayerCommand) => listener(command);
       ipcRenderer.on(channels.playerCommand, wrapped);
       return () => ipcRenderer.removeListener(channels.playerCommand, wrapped);
+    },
+  },
+  desktopLyrics: {
+    publish: content => ipcRenderer.send(channels.desktopLyricsPublish, content),
+    command: command => ipcRenderer.send(channels.desktopLyricsControl, command),
+    onState: listener => {
+      const wrapped = (_event: Electron.IpcRendererEvent, state: DesktopLyricsWindowState) => listener(state);
+      ipcRenderer.on(channels.desktopLyricsState, wrapped);
+      ipcRenderer.send(channels.desktopLyricsControl, 'query');
+      return () => ipcRenderer.removeListener(channels.desktopLyricsState, wrapped);
+    },
+    onOpenSettings: listener => {
+      const wrapped = () => listener();
+      ipcRenderer.on(channels.desktopLyricsSettings, wrapped);
+      return () => ipcRenderer.removeListener(channels.desktopLyricsSettings, wrapped);
     },
   },
   onNotice: listener => {

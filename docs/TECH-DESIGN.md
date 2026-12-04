@@ -9,13 +9,13 @@
 - 官方扫码登录 → 会话加密保存 → 重启免登录
 - 首页 / 音乐厅 / 我的收藏 / 歌单详情 / 搜索 / 设置 / 播放页 / 迷你播放条，视觉对齐鸿蒙电脑版
 - 真实数据：收藏全量、最近播放、歌单与歌单曲目、在线搜索、单曲播放地址、歌词
-- 一个窗口、无多进程花活、可调试（CDP 截图）
+- 主窗口与可选的桌面歌词浮窗，支持 CDP 截图调试
 
 **非目标（本阶段不做）**
 
 - 每日推荐、榜单：`recommend/querydaily` 变体仍 400，不做假数据替代
 - 专辑 / 歌手独立详情页（数据接口有，界面还没做）
-- 桌面歌词、快捷键自定义
+- 快捷键自定义
 - 自动续期：音乐 token 约 7 天，过期就重新登录
 
 ## 2. 整体架构
@@ -45,7 +45,7 @@
 
 - 渲染层**没有** Node、没有 `fs`、没有凭据；所有网络与令牌在主进程。
 - 登录页 `WebContentsView` 无 preload、无业务 IPC，只能由主进程取消。
-- CSP 写死在 `index.html`：图片/媒体只允许华为三个 CDN 域。
+- 主窗口与歌词浮窗有各自的 CSP。浮窗通过独立 preload 接收歌词状态、回传按键和点击区域。
 
 ## 3. 渲染层设计
 
@@ -59,7 +59,7 @@ App（grid：左栏 232px / 右栏；行：内容 / 播放条 76px）
 │   └─ main             LoginScreen | HomeScreen | HallScreen | FavoritesScreen | PlaylistsScreen
 │                       | PlaylistScreen | SearchScreen | SettingsScreen
 ├─ PlayerShell          常驻 76px 播放条 + 播放页（同一份「当前曲目」共享元素）
-│   ├─ PlayerBar        左侧曲目 / 中间传输键 / 右侧时间·收藏·队列·音量·收起
+│   ├─ PlayerBar        左侧曲目 / 中间传输键 / 右侧时间·收藏·队列·音量·桌面歌词·收起
 │   └─ PlayerStage      播放页内容层（大封面 + 歌词），只铺到播放条上沿
 ├─ login-strip          登录中顶部 48px 取消条
 └─ toast
@@ -69,6 +69,9 @@ App（grid：左栏 232px / 右栏；行：内容 / 播放条 76px）
 `| { name: 'playlist'; playlist } | { name: 'search'; query }`），不引路由库；
 账号信息原来的底部账号块已经搬进设置页，侧栏只留导航，歌单也不再在侧栏展开。
 `PlaylistScreen` / `SearchScreen` 自己管分页状态（`start` / `hasMore` / `loadingMore`），App 只传当前歌单或关键词。
+
+`DesktopLyricsOverlay` 在独立窗口中运行，和设置页共用 `LyricsCaption`。浮窗可见时，主窗口才发布歌词状态。
+浮窗隐藏时停止更新和鼠标采样，隐藏 10 秒后释放窗口。重开时按当前屏幕工作区恢复位置。
 
 ### 3.2 状态
 
@@ -241,6 +244,7 @@ scale 1.00 → 0.82，最多算 8 行），当前行白色加粗，形成前后�
 
 - **CDP 截图**：`node tools/shots.mjs`（窗口尺寸）/ `node tools/shots.mjs fullscreen`（最大化后跑同一脚本），Playwright 连 `--remote-debugging-port=9222`，走 DOM 事件点击（窗口被遮挡时也能跑），产物进 `docs/screenshots/`。
 - **类型/构建**：`npx tsc --noEmit`、`npm run build` 必须全绿。
+- **桌面歌词回归**采用 `npm run test:electron-lyrics`，用离线音频验证托盘播放命令、歌词更新和浮窗生命周期。
 - **人工清单**：登录 → 首页数据 → 收藏翻页 → 播放 3 首 → 拖进度 → 切循环 → 重启恢复队列。
 
 ## 8. 里程碑

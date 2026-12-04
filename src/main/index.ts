@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, globalShortcut, Menu, nativeImage, session,
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
+import { connectDesktopLyrics } from './desktop-lyrics';
 import { AuthManager } from './auth-manager';
 import { createAuthManagerLifecycle } from './auth-manager-lifecycle.mjs';
 import { applyNodeProxy, electronBypassRules, proxyConfigurationProblem, proxyRules, readProxySettings } from './proxy.mjs';
@@ -9,10 +10,11 @@ import { shouldBlockMediaRequest } from '../safe-media-url.mjs';
 import { loadSettings } from './storage';
 import { TRAY_ICON_PNG_BASE64 } from './icons';
 import { APP_DISPLAY_NAME } from '../shared/app-name.mjs';
-import type { AppSettings } from '../shared/types';
+import type { AppSettings, PlayerCommand } from '../shared/types';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let desktopLyrics: ReturnType<typeof connectDesktopLyrics> | null = null;
 let quitting = false;
 let closeBehavior: AppSettings['closeBehavior'] = 'quit';
 const rendererUrl = pathToFileURL(join(__dirname, '../renderer/index.html')).href;
@@ -44,7 +46,12 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = window;
-  window.once('closed', () => { if (mainWindow === window) mainWindow = null; });
+  window.once('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+      desktopLyrics = null;
+    }
+  });
   // 最大化状态回推给渲染层，用来切换「还原/最大化」图标。
   const pushMaximized = () => {
     if (window.isDestroyed()) return;
@@ -62,6 +69,7 @@ async function createWindow(): Promise<void> {
     const auth = await authManagerLifecycle.get();
     if (window.isDestroyed()) return;
     registerIpc(window, auth, { onCloseBehavior: value => { closeBehavior = value; } });
+    desktopLyrics = connectDesktopLyrics(window, rendererUrl, showMainWindow, sendPlayerCommand);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     window.webContents.session.setPermissionCheckHandler(() => false);
@@ -77,7 +85,7 @@ async function createWindow(): Promise<void> {
   }
 }
 
-function sendPlayerCommand(command: 'play-pause' | 'next' | 'previous'): void {
+function sendPlayerCommand(command: PlayerCommand): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('player:command', command);
 }
@@ -103,6 +111,9 @@ function createTray(): void {
       { label: '播放 / 暂停', click: () => sendPlayerCommand('play-pause') },
       { label: '上一首', click: () => sendPlayerCommand('previous') },
       { label: '下一首', click: () => sendPlayerCommand('next') },
+      { type: 'separator' },
+      { label: '显示 / 隐藏桌面歌词', click: () => desktopLyrics?.toggle() },
+      { label: '解锁桌面歌词', click: () => desktopLyrics?.unlock() },
       { type: 'separator' },
       { label: '退出程序', click: () => { quitting = true; app.quit(); } },
     ]));

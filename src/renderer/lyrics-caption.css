@@ -1,0 +1,62 @@
+.desktop-caption {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.desktop-caption-layout {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 0.22em;
+  padding: 0.13em;
+  overflow: hidden;
+  color: var(--caption-active);
+  letter-spacing: 0.055em;
+  line-height: 1.23;
+}
+
+.desktop-caption-layout.is-vertical { writing-mode: vertical-rl; }
+.desktop-caption-layout p { flex: none; margin: 0; white-space: pre; }
+.desktop-caption-lane { flex: none; min-inline-size: 0; overflow: hidden; }
+.desktop-caption-scroll-track { inline-size: max-content; min-inline-size: 100%; }
+.desktop-caption-layout.has-outline :is(.desktop-caption-translation, .desktop-caption-next) {
+  paint-order: stroke fill;
+  -webkit-text-stroke: var(--caption-stroke-width) #181419;
+  text-shadow: 0 1px 4px #181419;
+}
+
+.desktop-caption-main { position: relative; flex: none; }
+.desktop-caption-main .lyrics-text { position: relative; }
+
+.lyrics-text .desktop-caption-played {
+  color: transparent;
+  background-image: linear-gradient(to bottom, var(--caption-active), var(--caption-end));
+  background-clip: text;
+}
+
+.desktop-caption-stroke {
+  /* The opaque face above covers the inner half of this stroke. */
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.desktop-caption-stroke .desktop-caption-played {
+  color: transparent;
+  -webkit-text-stroke: var(--caption-stroke-width) var(--caption-outline);
+}
+
+.desktop-caption-pending,
+.desktop-caption-translation,
+.desktop-caption-next { color: var(--caption-pending); }
+.desktop-caption-stroke .desktop-caption-pending {
+  color: transparent;
+  -webkit-text-stroke: var(--caption-stroke-width) #181419;
+}
+.desktop-caption-translation { font-size: 0.66em; }
+.desktop-caption-next { font-size: 0.83em; }

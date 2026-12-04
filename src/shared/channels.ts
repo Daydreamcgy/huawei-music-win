@@ -36,6 +36,10 @@ export const channels = {
   appQuit: 'app:quit',
   appNotice: 'app:notice',
   playerCommand: 'player:command',
+  desktopLyricsPublish: 'desktop-lyrics:publish',
+  desktopLyricsControl: 'desktop-lyrics:control',
+  desktopLyricsState: 'desktop-lyrics:state',
+  desktopLyricsSettings: 'desktop-lyrics:settings',
 } as const;
 
 export type Channel = (typeof channels)[keyof typeof channels];

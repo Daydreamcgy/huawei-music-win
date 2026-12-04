@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  AppSettingsPatch,
   AuthStatus,
   LyricsCacheInfo,
   LyricsDoc,
@@ -83,7 +84,8 @@ export const api = {
     unwrap(window.desktop.music.setFavorite({ trackId, favorite })).then(data => data.favorite),
 
   settings: () => unwrap(window.desktop.settings.get()),
-  updateSettings: (patch: Partial<AppSettings>) => unwrap(window.desktop.settings.update(patch)),
+  updateSettings: (patch: AppSettingsPatch) => unwrap(window.desktop.settings.update(patch)),
+  systemFonts: () => unwrap(window.desktop.fonts.list()).then(data => data.families),
 
   playlists: async (refresh = false): Promise<Playlist[]> => {
     const data = await unwrap(window.desktop.music.playlists({ refresh }));

@@ -11,7 +11,8 @@ const run = promisify(execFile);
 export async function listSystemFonts(): Promise<string[]> {
   if (process.platform === 'win32') {
     // System.Drawing exposes the same font families the system UI uses; no extra tooling needed.
-    const script = "Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }";
+    // Windows PowerShell defaults to the console code page, while execFile decodes as UTF-8.
+    const script = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }";
     try {
       const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
         timeout: 15_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,

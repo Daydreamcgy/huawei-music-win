@@ -7,6 +7,7 @@ test('settings keep only known enum values and clamp volume', () => {
     closeBehavior: 'tray', quality: 'lossless', volume: 1, repeatMode: 'one', shuffle: true, syncHistory: false,
     thirdPartyLyrics: true,
     appearance: DEFAULT_SETTINGS.appearance,
+    desktopLyrics: DEFAULT_SETTINGS.desktopLyrics,
   });
   assert.deepEqual(sanitizeSettings({ closeBehavior: 'evil', quality: 'hires', volume: -3, repeatMode: 'loop', shuffle: 'yes', syncHistory: 'yes' }), {
     ...DEFAULT_SETTINGS, volume: 0,
@@ -15,6 +16,44 @@ test('settings keep only known enum values and clamp volume', () => {
   assert.equal(sanitizeSettings({ syncHistory: false }).syncHistory, false);
   assert.deepEqual(sanitizeSettings(null), { ...DEFAULT_SETTINGS });
   assert.deepEqual(sanitizeSettings({ volume: Number.NaN }).volume, DEFAULT_SETTINGS.volume);
+});
+
+test('desktop lyrics use defaults for old settings and keep the other fields on partial updates', () => {
+  const original = sanitizeSettings({ desktopLyrics: { color: '#abcdef', fontFamily: 'Microsoft YaHei' } });
+  const resized = sanitizeSettings({ desktopLyrics: { fontSize: 100, color: 'invalid' } }, original);
+  assert.deepEqual(resized.desktopLyrics, { ...DEFAULT_SETTINGS.desktopLyrics, color: '#abcdef', gradientEnd: '#abcdef', fontSize: 48, fontFamily: 'Microsoft YaHei' });
+  assert.deepEqual(sanitizeSettings({ quality: 'lossless' }).desktopLyrics, DEFAULT_SETTINGS.desktopLyrics);
+});
+
+test('played gradient and outline colors are sanitized and survive partial settings changes', () => {
+  const previous = sanitizeSettings({ desktopLyrics: { color: '#123456' } });
+  assert.equal(previous.desktopLyrics.gradientEnd, '#123456');
+  const next = sanitizeSettings({ desktopLyrics: { gradientEnd: '#F03A58', outlineColor: '#998877' } }, previous);
+  assert.equal(next.desktopLyrics.color, '#123456');
+  assert.equal(next.desktopLyrics.gradientEnd, '#f03a58');
+  assert.equal(next.desktopLyrics.outlineColor, '#998877');
+  assert.deepEqual(sanitizeSettings({ desktopLyrics: { gradientEnd: 'red', outlineColor: 'transparent' } }, next), next);
+});
+
+test('desktop lyrics retain the selected outline width and clamp out-of-range values', () => {
+  const adjusted = sanitizeSettings({ desktopLyrics: { outlineWidth: 2.5 } });
+  assert.equal(adjusted.desktopLyrics.outlineWidth, 2.5);
+  assert.equal(sanitizeSettings({ desktopLyrics: { outlineWidth: 7 } }, adjusted).desktopLyrics.outlineWidth, 3);
+  assert.equal(sanitizeSettings({ desktopLyrics: { outlineWidth: 0 } }, adjusted).desktopLyrics.outlineWidth, 0.5);
+  assert.equal(sanitizeSettings({ desktopLyrics: { outlineWidth: NaN } }, adjusted).desktopLyrics.outlineWidth, 2.5);
+});
+
+test('desktop lyrics retain Unicode font names and normalize saved presentation choices', () => {
+  const settings = sanitizeSettings({ desktopLyrics: {
+    fontFamily: "Aa橘子味的字·O'Neil", direction: 'horizontal', alignment: 'end', lineCount: 2,
+    fontWeight: 500, pendingColor: '#AABBCC', outline: false, alwaysOnTop: false, showTranslation: false,
+  } });
+  assert.deepEqual(settings.desktopLyrics, { ...DEFAULT_SETTINGS.desktopLyrics,
+    fontFamily: "Aa橘子味的字·O'Neil", direction: 'horizontal', alignment: 'end', lineCount: 2,
+    fontWeight: 400, pendingColor: '#aabbcc', outline: false, alwaysOnTop: false, showTranslation: false,
+  });
+  assert.deepEqual(sanitizeSettings({ desktopLyrics: { direction: 'bad', lineCount: 9, fontWeight: 800 } }, settings), settings);
+  assert.equal(sanitizeSettings({ desktopLyrics: { fontFamily: '\ufffd\ufffd Light' } }).desktopLyrics.fontFamily, '');
 });
 
 test('queue sanitation drops malformed rows and clamps the index', () => {

@@ -100,6 +100,50 @@ export type AppearanceSettings = {
   customFont: string;
 };
 
+export type DesktopLyricsStyle = {
+  color: string;
+  gradientEnd: string;
+  outlineColor: string;
+  outlineWidth: number;
+  pendingColor: string;
+  fontSize: number;
+  fontFamily: string;
+  fontWeight: 400 | 700;
+  outline: boolean;
+  lineCount: 1 | 2;
+  direction: 'vertical' | 'horizontal';
+  alignment: 'start' | 'center' | 'end';
+  alwaysOnTop: boolean;
+  showTranslation: boolean;
+};
+export type DesktopLyricsWindowState = { visible: boolean; locked: boolean };
+export type DesktopLyricsContent = {
+  text: string;
+  playedLength?: number;
+  translation?: string;
+  nextText?: string;
+  playing: boolean;
+  hasTrack: boolean;
+  style: DesktopLyricsStyle;
+};
+export type PlayerCommand = 'play-pause' | 'next' | 'previous';
+export type DesktopLyricsCommand = PlayerCommand | 'settings' | 'lock' | 'unlock' | 'hide';
+export type DesktopLyricsOverlayState = {
+  content: DesktopLyricsContent | null;
+  locked: boolean;
+  showUnlock: boolean;
+  showControls: boolean;
+  toolbarReversed: boolean;
+};
+export type DesktopLyricsOverlayApi = {
+  onUpdate(listener: (state: DesktopLyricsOverlayState) => void): () => void;
+  reportHitAreas(areas: DesktopLyricsHitAreas): void;
+  command(command: DesktopLyricsCommand): void;
+};
+
+export type DesktopLyricsRect = { x: number; y: number; width: number; height: number };
+export type DesktopLyricsHitAreas = { lyrics: DesktopLyricsRect; toolbar: DesktopLyricsRect; unlock: DesktopLyricsRect };
+
 export type AppSettings = {
   closeBehavior: 'quit' | 'tray';
   quality: Quality;
@@ -107,11 +151,16 @@ export type AppSettings = {
   repeatMode: RepeatMode;
   shuffle: boolean;
   appearance: AppearanceSettings;
+  desktopLyrics: DesktopLyricsStyle;
   // Report real playback to Huawei history. Endpoint shape comes from the public H5 bundle;
   // real-account acceptance is still pending, so failures stay silent and are never retried.
   syncHistory: boolean;
   // Match lyrics from public third-party libraries when the provider returns none.
   thirdPartyLyrics: boolean;
+};
+
+export type AppSettingsPatch = Partial<Omit<AppSettings, 'desktopLyrics'>> & {
+  desktopLyrics?: Partial<DesktopLyricsStyle>;
 };
 
 export type SavedQueue = {
@@ -154,7 +203,7 @@ export type DesktopApi = {
   };
   settings: {
     get(): Promise<Result<AppSettings>>;
-    update(input: Partial<AppSettings>): Promise<Result<AppSettings>>;
+    update(input: AppSettingsPatch): Promise<Result<AppSettings>>;
   };
   queue: {
     load(): Promise<Result<SavedQueue | null>>;
@@ -177,8 +226,14 @@ export type DesktopApi = {
     clearCache(input?: { local?: boolean }): Promise<Result<LyricsCacheInfo>>;
   };
   app: { quit(): Promise<void> };
-  player: { onCommand(listener: (command: 'play-pause' | 'next' | 'previous') => void): () => void };
+  player: { onCommand(listener: (command: PlayerCommand) => void): () => void };
+  desktopLyrics: {
+    publish(content: DesktopLyricsContent): void;
+    command(command: 'toggle' | 'unlock'): void;
+    onState(listener: (state: DesktopLyricsWindowState) => void): () => void;
+    onOpenSettings(listener: () => void): () => void;
+  };
   onNotice(listener: (message: string) => void): () => void;
 };
 
-declare global { interface Window { desktop: DesktopApi } }
+declare global { interface Window { desktop: DesktopApi; desktopLyricsOverlay: DesktopLyricsOverlayApi } }
